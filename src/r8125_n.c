@@ -13407,6 +13407,20 @@ rtl8125_set_phy_mcu_9151a_1(struct net_device *dev)
         rtl8125_clear_phy_mcu_patch_request(tp);
 }
 
+/*
+ * RTL8125BP (CFG_METHOD_8/9) flaps when the driver writes the PHY
+ * ALDPS / MCU-RAM low-power code. On this stepping the OS owns ASPM
+ * (pci_disable_link_state() is a no-op — see dmesg "can't disable
+ * ASPM; OS doesn't have ASPM control"), so the PHY is left in a
+ * low-power state and the link drops. Skip the PHY low-power path
+ * for this chip family.
+ */
+static bool rtl8125_phy_low_power_ok(struct rtl8125_private *tp)
+{
+	return aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp) &&
+	       tp->mcfg == CFG_METHOD_9;
+}
+
 static void
 rtl8125_init_hw_phy_mcu(struct net_device *dev)
 {
@@ -13416,7 +13430,7 @@ rtl8125_init_hw_phy_mcu(struct net_device *dev)
         if (tp->NotWrRamCodeToMicroP == TRUE)
                 return;
 
-        if (HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (!rtl8125_phy_low_power_ok(tp))
                 return;
 
         if (HW_SUPPORT_CHECK_PHY_DISABLE_MODE(tp) && rtl8125_is_in_phy_disable_mode(dev))
@@ -13617,7 +13631,7 @@ rtl8125_hw_phy_config_8125a_1(struct net_device *dev)
 
         //enable aldps
         //GPHY OCP 0xA430 bit[2] = 0x1 (en_aldps)
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -13945,7 +13959,7 @@ rtl8125_hw_phy_config_8125a_2(struct net_device *dev)
         rtl8125_set_eth_phy_ocp_bit(tp, 0xA424, BIT_3);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14215,7 +14229,7 @@ rtl8125_hw_phy_config_8125b_1(struct net_device *dev)
         rtl8125_set_eth_phy_ocp_bit(tp, 0xA438, BIT_12);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14318,7 +14332,7 @@ rtl8125_hw_phy_config_8125b_2(struct net_device *dev)
 #endif /* ENABLE_LIB_SUPPORT */
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14359,7 +14373,7 @@ rtl8125_hw_phy_config_8125bp_1(struct net_device *dev)
                                               BIT_12 | BIT_11);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14394,7 +14408,7 @@ rtl8125_hw_phy_config_8125bp_2(struct net_device *dev)
                                               BIT_12 | BIT_11);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14437,7 +14451,7 @@ rtl8125_hw_phy_config_8125cp_1(struct net_device *dev)
         rtl8125_clear_eth_phy_ocp_bit(tp, 0xA430, BIT_12);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14477,7 +14491,7 @@ rtl8125_hw_phy_config_9151a_1(struct net_device *dev)
         rtl8125_clear_phy_mcu_patch_request(tp);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14489,7 +14503,7 @@ rtl8125_hw_phy_config_9151a_2(struct net_device *dev)
         rtl8125_set_eth_phy_ocp_bit(tp, 0xA442, BIT_11);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14827,7 +14841,7 @@ rtl8125_hw_phy_config_8125d_1(struct net_device *dev)
         rtl8125_set_eth_phy_ocp_bit(tp, 0xA442, BIT_7);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 
@@ -14946,7 +14960,7 @@ rtl8125_hw_phy_config_8125d_2(struct net_device *dev)
         rtl8125_set_eth_phy_ocp_bit(tp, 0xA442, BIT_7);
 
 
-        if (aspm && HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp))
+        if (rtl8125_phy_low_power_ok(tp))
                 rtl8125_enable_phy_aldps(tp);
 }
 

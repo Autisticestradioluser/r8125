@@ -39,6 +39,7 @@
 #include <linux/module.h>
 #include <linux/version.h>
 #include <linux/pci.h>
+#include <linux/pm_runtime.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
 #include <linux/delay.h>
@@ -15033,7 +15034,10 @@ rtl8125_hw_phy_config(struct net_device *dev)
         rtl8125_mdio_write(tp, 0x1F, 0x0000);
 
         if (HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp)) {
-                if (tp->eee.eee_enabled)
+                /* RTL8125BP: disable EEE LPI to avoid link flap under traffic */
+                if (tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9)
+                        rtl8125_disable_eee(tp);
+                else if (tp->eee.eee_enabled)
                         rtl8125_enable_eee(tp);
                 else
                         rtl8125_disable_eee(tp);
@@ -18212,6 +18216,11 @@ rtl8125_init_one(struct pci_dev *pdev,
         rtl8125_tally_counter_clear(tp);
 
         pci_set_drvdata(pdev, dev);
+
+        /* RTL8125BP: disable runtime PM to prevent suspend/resume
+         * link flap under traffic */
+        if (tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9)
+                pm_runtime_disable(&pdev->dev);
 
         rc = register_netdev(dev);
         if (rc)

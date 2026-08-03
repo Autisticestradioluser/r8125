@@ -39,6 +39,7 @@
 #include <linux/module.h>
 #include <linux/version.h>
 #include <linux/pci.h>
+#include <linux/pm_runtime.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
 #include <linux/delay.h>
@@ -7611,6 +7612,14 @@ rtl_ethtool_set_eee(struct net_device *net, struct ethtool_keee *edata)
                 goto out;
         }
 
+        if ((tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9) &&
+            edata->eee_enabled) {
+                dev_printk(KERN_WARNING, tp_to_dev(tp),
+                           "EEE cannot be enabled on RTL8125BP (link flap risk)\n");
+                rc = -EOPNOTSUPP;
+                goto out;
+        }
+
         /*
         if (edata->tx_lpi_enabled) {
         if (edata->tx_lpi_timer > tp->max_jumbo_frame_size ||
@@ -7728,6 +7737,14 @@ rtl_ethtool_set_eee(struct net_device *net, struct ethtool_eee *edata)
         if (tp->autoneg != AUTONEG_ENABLE) {
                 dev_printk(KERN_WARNING, tp_to_dev(tp), "EEE requires autoneg\n");
                 rc = -EINVAL;
+                goto out;
+        }
+
+        if ((tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9) &&
+            edata->eee_enabled) {
+                dev_printk(KERN_WARNING, tp_to_dev(tp),
+                           "EEE cannot be enabled on RTL8125BP (link flap risk)\n");
+                rc = -EOPNOTSUPP;
                 goto out;
         }
 
@@ -15033,7 +15050,10 @@ rtl8125_hw_phy_config(struct net_device *dev)
         rtl8125_mdio_write(tp, 0x1F, 0x0000);
 
         if (HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp)) {
-                if (tp->eee.eee_enabled)
+                /* RTL8125BP: always disable EEE to prevent link flap under traffic */
+                if (tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9)
+                        rtl8125_disable_eee(tp);
+                else if (tp->eee.eee_enabled)
                         rtl8125_enable_eee(tp);
                 else
                         rtl8125_disable_eee(tp);
@@ -15917,6 +15937,9 @@ rtl8125_init_software_variable(struct net_device *dev)
         if (tp->mcfg != CFG_METHOD_DEFAULT) {
                 struct ethtool_keee *eee = &tp->eee;
 
+                /* RTL8125BP: disable EEE at the driver state level */
+                if (tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9)
+                        eee_enable = 0;
                 eee->eee_enabled = eee_enable;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6,9,0)
                 eee->supported  = SUPPORTED_100baseT_Full |
@@ -18213,6 +18236,10 @@ rtl8125_init_one(struct pci_dev *pdev,
 
         pci_set_drvdata(pdev, dev);
 
+        /* RTL8125BP: disable runtime PM to prevent link flap under traffic */
+        if (tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9)
+                pm_runtime_disable(&pdev->dev);
+
         rc = register_netdev(dev);
         if (rc)
                 goto err_out;
@@ -19158,6 +19185,17 @@ rtl8125_hw_config(struct net_device *dev)
         rtl8125_disable_cfg9346_write(tp);
 
         udelay(10);
+
+        /*
+         * rtl8125_hw_config() calls rtl8125_hw_reset() which wipes PHY/MAC
+         * EEE state.  Re-disable EEE for RTL8125BP after the reset so the
+         * setting survives both initial bring-up (rtl8125_up) and link
+         * flap recovery (rtl8125_link_on_patch), both of which call this
+         * function.
+         */
+        if (HW_HAS_WRITE_PHY_MCU_RAM_CODE(tp) &&
+            (tp->mcfg == CFG_METHOD_8 || tp->mcfg == CFG_METHOD_9))
+                rtl8125_disable_eee(tp);
 }
 
 void

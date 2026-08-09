@@ -2600,6 +2600,7 @@ struct rtl8125_private {
         u8 org_pci_offset_99;
         u8 org_pci_offset_180;
         u8 issue_offset_99_event;
+        bool aspm_not_controllable;
 
         u8 org_pci_offset_80;
         u8 org_pci_offset_81;
